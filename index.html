@@ -120,10 +120,7 @@
   <button class="active" data-tab="tab-enroll">Players</button>
   <button data-tab="tab-test">Test</button>
   <button data-tab="tab-imitate">Imitate</button>
-</nav>
-
-
-<script type="module">
+</nav><script type="module">
 import { AutoProcessor, AutoModel } from "https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2";
 
 const SAMPLE_RATE = 16000;
@@ -380,5 +377,59 @@ document.getElementById("btn-imitate-draw").onclick = drawPair;
 document.getElementById("btn-imitate-go").onclick = runImitation;
 
 loadModel();
+</script><script>
+const PHRASES = [
+  "Un hamster en slip essaie de voler la pizza du prof.",
+  "Ma tante Josiane fait du skateboard dans la machine à laver.",
+  "Il y a un singe en haut d'un arbre qui mange une banane.",
+  "Le pingouin du voisin a perdu ses lunettes de soleil.",
+  "Mon poisson rouge s'est inscrit à un cours de karaté.",
+  "La girafe a coincé sa tête dans le frigo à la cantine.",
+  "Un dinosaure en pyjama cherche la sortie du collège.",
+  "Le chat de ma grand-mère a gagné trois millions à la loterie.",
+  "Papa a confondu le shampoing avec la crème de marrons.",
+  "Une grenouille cuisine des crêpes sur le toit de l'école.",
+  "Le prof de maths s'est déguisé en licorne pour le carnaval.",
+  "Mon grille-pain refuse de travailler le lundi matin.",
+  "Trois escargots font la course autour de la piscine.",
+  "Le robot de la cuisine chante faux depuis ce matin.",
+  "Un cochon volant a atterri sur le terrain de foot.",
+  "La vache du fermier joue de la guitare électrique.",
+  "Mon cartable s'est enfui avec toutes mes chaussettes.",
+  "Le directeur a glissé sur une peau de banane géante.",
+  "Une souris minuscule conduit un camion de pompiers.",
+  "Le canard de la mare réclame un micro pour chanter.",
+  "Cette pizza a l'air de se prendre pour un frisbee.",
+  "Le zombie du quatrième étage adore les bonbons à la fraise.",
+  "Mon cousin a lancé un pigeon avec un lance-pierres.",
+  "La cantine sert des spaghettis qui dansent la samba.",
+  "Un pirate perdu cherche le wifi dans la forêt.",
+  "Le yaourt a pris la fuite pendant la nuit.",
+  "Mon oncle ronfle si fort que les murs tremblent.",
+  "Un éléphant en tutu traverse la cour de récré.",
+  "La sorcière du coin vend des chaussettes à pois.",
+  "Le hibou de la classe a raté son examen de vol.",
+  "Ma voisine garde un crocodile dans sa baignoire.",
+  "Un ninja timide se cache derrière le distributeur de bonbons.",
+  "La tortue a gagné la course de trottinettes.",
+  "Le chien de mon pote parle trois langues étrangères.",
+  "Une banane géante a envahi le parking du supermarché.",
+  "Le boulanger a mis du chocolat dans la baguette de papi.",
+  "Mon frangin s'est déguisé en fantôme pour effrayer le facteur.",
+  "Le perroquet a répété tous mes secrets à la maman de Lucas.",
+  "Un yeti en chaussettes de laine cherche une glace à la vanille.",
+  "La dame du CDI a avalé un hamburger entier d'une seule bouchée.",
+  "Le garçon au premier rang a des moustaches qui poussent trop vite.",
+  "Mon petit frère veut épouser une lampe de chevet.",
+  "Le lapin magicien a oublié son chapeau dans le bus.",
+  "Une araignée géante tricote un pull pour le prof de sport.",
+  "Le pompier a sauvé un chat coincé dans un sapin de Noël.",
+  "La poule de la ferme pond des œufs au chocolat toute l'année.",
+  "Mon voisin collectionne les chaussettes qui sentent le fromage.",
+  "Un cowboy en roller poursuit un taureau en peluche.",
+  "Le dragon du lycée a brûlé les devoirs de tout le monde.",
+  "Cette trottinette électrique roule plus vite que le TGV.",
+];
 </script>
-
+</body>
+</html>
