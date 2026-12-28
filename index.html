@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voice Game</title>
+<style>
+  :root {
+    --bg: #14121f;
+    --card: #231f3a;
+    --accent: #ff4d8d;
+    --accent2: #4dd2ff;
+    --text: #f4f1ff;
+    --muted: #9a94bd;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    padding-bottom: 80px;
+  }
+  header { padding: 16px; text-align: center; font-size: 1.4rem; font-weight: 700; }
+  nav {
+    position: fixed; bottom: 0; left: 0; right: 0;
+    display: flex; background: var(--card);
+    border-top: 1px solid #3a3560;
+  }
+  nav button {
+    flex: 1; padding: 16px 4px; font-size: 1rem;
+    background: none; border: none; color: var(--muted);
+  }
+  nav button.active { color: var(--accent); font-weight: 700; }
+  section { display: none; padding: 16px; }
+  section.active { display: block; }
+  .card {
+    background: var(--card); border-radius: 16px;
+    padding: 16px; margin-bottom: 12px;
+  }
+  .row { display: flex; align-items: center; gap: 12px; }
+  .avatar {
+    width: 56px; height: 56px; border-radius: 50%;
+    object-fit: cover; background: #3a3560; flex-shrink: 0;
+  }
+  .grow { flex: 1; }
+  button.big {
+    width: 100%; padding: 16px; font-size: 1.1rem; font-weight: 700;
+    border: none; border-radius: 14px;
+    background: var(--accent); color: white; margin-top: 8px;
+  }
+  button.big:disabled { opacity: 0.4; }
+  button.small {
+    padding: 8px 12px; border: none; border-radius: 10px;
+    background: #3a3560; color: var(--text);
+  }
+  input[type=text] {
+    width: 100%; padding: 12px; font-size: 1.1rem;
+    border-radius: 10px; border: 1px solid #3a3560;
+    background: var(--bg); color: var(--text);
+  }
+  video, canvas.preview {
+    width: 100%; border-radius: 12px; background: #000;
+  }
+  .phrase {
+    font-size: 1.3rem; text-align: center; padding: 16px;
+    border: 2px dashed var(--accent2); border-radius: 14px; margin: 12px 0;
+  }
+  .timer {
+    height: 14px; background: #3a3560; border-radius: 7px; overflow: hidden;
+  }
+  .timer > div { height: 100%; width: 0; background: var(--accent2); }
+  .result { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+  .result .name { width: 90px; }
+  .result .bar { flex: 1; height: 18px; background: #3a3560; border-radius: 9px; overflow: hidden; }
+  .result .bar > div { height: 100%; background: var(--accent); }
+  .result .pct { width: 56px; text-align: right; }
+  .status { color: var(--muted); text-align: center; margin: 8px 0; }
+  .score { font-size: 3rem; font-weight: 800; text-align: center; color: var(--accent2); }
+</style>
+</head>
+<body>
+<header>Voice Game</header>
+<div class="status" id="model-status">Loading model...</div>
+
+<section id="tab-enroll" class="active">
+  <div id="people-list"></div>
+  <div class="card">
+    <input type="text" id="new-name" placeholder="Name">
+    <video id="camera" autoplay playsinline muted style="display:none"></video>
+    <canvas id="snapshot" class="preview" style="display:none"></canvas>
+    <button class="big" id="btn-camera">Take photo</button>
+    <div class="phrase" id="enroll-phrase"></div>
+    <div class="timer"><div id="enroll-timer"></div></div>
+    <button class="big" id="btn-enroll" disabled>Record voice (10 s)</button>
+  </div>
+</section>
+
+<section id="tab-test">
+  <div class="card">
+    <div class="phrase" id="test-phrase"></div>
+    <div class="timer"><div id="test-timer"></div></div>
+    <button class="big" id="btn-test">Who is speaking? (6 s)</button>
+    <div id="test-results"></div>
+  </div>
+</section>
+
+<section id="tab-imitate">
+  <div class="card">
+    <div class="status" id="imitate-info">Press the button to draw two players.</div>
+    <div class="phrase" id="imitate-phrase"></div>
+    <div class="timer"><div id="imitate-timer"></div></div>
+    <button class="big" id="btn-imitate-draw">Draw two players</button>
+    <button class="big" id="btn-imitate-go" disabled>Start imitation (6 s)</button>
+    <div class="score" id="imitate-score"></div>
+  </div>
+</section>
+
+<nav>
+  <button class="active" data-tab="tab-enroll">Players</button>
+  <button data-tab="tab-test">Test</button>
+  <button data-tab="tab-imitate">Imitate</button>
+</nav>
+
+
+<script type="module">
+import { AutoProcessor, AutoModel } from "https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2";
+
+const SAMPLE_RATE = 16000;
+const ENROLL_SECONDS = 10;
+const TEST_SECONDS = 6;
+
+const players = [];
+let processor = null;
+let model = null;
+let cameraStream = null;
+let photoData = null;
+let drawnPair = null;
+
+const modelStatus = document.getElementById("model-status");
+
+async function loadModel() {
+  try {
+    processor = await AutoProcessor.from_pretrained("Xenova/wavlm-base-plus-sv");
+    model = await AutoModel.from_pretrained("Xenova/wavlm-base-plus-sv");
+    modelStatus.textContent = "Model ready.";
+    updateButtons();
+  } catch (error) {
+    modelStatus.textContent = "Model failed to load: " + error.message;
+  }
+}
+
+function pickPhrase() {
+  return PHRASES[Math.floor(Math.random() * PHRASES.length)];
+}
+
+function cosineSimilarity(a, b) {
+  let dot = 0, normA = 0, normB = 0;
+  for (let i = 0; i < a.length; i++) {
+    dot += a[i] * b[i];
+    normA += a[i] * a[i];
+    normB += b[i] * b[i];
+  }
+  return dot / (Math.sqrt(normA) * Math.sqrt(normB));
+}
+
+function toPercentages(scores) {
+  const raw = scores.map((s) => Math.max(s, 0) ** 8);
+  const total = raw.reduce((sum, v) => sum + v, 0) || 1;
+  return raw.map((v) => (100 * v) / total);
+}
+
+async function recordAudio(seconds, timerElement) {
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false },
+  });
+  const audioContext = new AudioContext({ sampleRate: SAMPLE_RATE });
+  const source = audioContext.createMediaStreamSource(stream);
+  const processorNode = audioContext.createScriptProcessor(4096, 1, 1);
+  const chunks = [];
+  processorNode.onaudioprocess = (event) => {
+    chunks.push(new Float32Array(event.inputBuffer.getChannelData(0)));
+  };
+  source.connect(processorNode);
+  processorNode.connect(audioContext.destination);
+
+  const start = performance.now();
+  await new Promise((resolve) => {
+    const tick = () => {
+      const elapsed = (performance.now() - start) / 1000;
+      timerElement.style.width = Math.min(100, (100 * elapsed) / seconds) + "%";
+      if (elapsed >= seconds) resolve();
+      else requestAnimationFrame(tick);
+    };
+    tick();
+  });
+
+  processorNode.disconnect();
+  source.disconnect();
+  stream.getTracks().forEach((track) => track.stop());
+  await audioContext.close();
+
+  const total = chunks.reduce((sum, c) => sum + c.length, 0);
+  const audio = new Float32Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    audio.set(chunk, offset);
+    offset += chunk.length;
+  }
+  timerElement.style.width = "0%";
+  return audio;
+}
+
+async function computeVoiceprint(audio) {
+  const inputs = await processor(audio);
+  const { embeddings } = await model(inputs);
+  return Array.from(embeddings.data);
+}
+
+function averageVoiceprint(voiceprints) {
+  const length = voiceprints[0].length;
+  const mean = new Array(length).fill(0);
+  for (const vp of voiceprints) {
+    for (let i = 0; i < length; i++) mean[i] += vp[i] / voiceprints.length;
+  }
+  return mean;
+}
+
+async function computeEnrollVoiceprint(audio) {
+  const chunkSize = 2 * SAMPLE_RATE;
+  const voiceprints = [];
+  for (let i = 0; i + chunkSize <= audio.length; i += chunkSize) {
+    voiceprints.push(await computeVoiceprint(audio.slice(i, i + chunkSize)));
+  }
+  return averageVoiceprint(voiceprints);
+}
+
+function updateButtons() {
+  const name = document.getElementById("new-name").value.trim();
+  document.getElementById("btn-enroll").disabled = !(model && name && photoData);
+  document.getElementById("btn-test").disabled = !(model && players.length >= 2);
+  document.getElementById("btn-imitate-draw").disabled = players.length < 2;
+}
+
+function renderPlayers() {
+  const list = document.getElementById("people-list");
+  list.innerHTML = "";
+  players.forEach((player, index) => {
+    const card = document.createElement("div");
+    card.className = "card row";
+    const image = document.createElement("img");
+    image.className = "avatar";
+    image.src = player.photo;
+    const name = document.createElement("div");
+    name.className = "grow";
+    name.textContent = player.name;
+    const remove = document.createElement("button");
+    remove.className = "small";
+    remove.textContent = "Remove";
+    remove.onclick = () => {
+      players.splice(index, 1);
+      renderPlayers();
+      updateButtons();
+    };
+    card.append(image, name, remove);
+    list.appendChild(card);
+  });
+}
+
+async function startCamera() {
+  const video = document.getElementById("camera");
+  const canvas = document.getElementById("snapshot");
+  const button = document.getElementById("btn-camera");
+  if (!cameraStream) {
+    cameraStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: "user" },
+    });
+    video.srcObject = cameraStream;
+    video.style.display = "block";
+    canvas.style.display = "none";
+    button.textContent = "Snap";
+  } else {
+    canvas.width = 240;
+    canvas.height = 240 * (video.videoHeight / video.videoWidth);
+    canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
+    photoData = canvas.toDataURL("image/jpeg", 0.8);
+    cameraStream.getTracks().forEach((track) => track.stop());
+    cameraStream = null;
+    video.style.display = "none";
+    canvas.style.display = "block";
+    button.textContent = "Retake photo";
+    updateButtons();
+  }
+}
+
+async function enrollPlayer() {
+  const nameInput = document.getElementById("new-name");
+  const button = document.getElementById("btn-enroll");
+  const phraseBox = document.getElementById("enroll-phrase");
+  button.disabled = true;
+  phraseBox.textContent = pickPhrase();
+  const audio = await recordAudio(ENROLL_SECONDS, document.getElementById("enroll-timer"));
+  button.textContent = "Computing...";
+  const voiceprint = await computeEnrollVoiceprint(audio);
+  players.push({ name: nameInput.value.trim(), photo: photoData, voiceprint });
+  nameInput.value = "";
+  photoData = null;
+  document.getElementById("snapshot").style.display = "none";
+  document.getElementById("btn-camera").textContent = "Take photo";
+  phraseBox.textContent = "";
+  button.textContent = "Record voice (10 s)";
+  renderPlayers();
+  updateButtons();
+}
+
+async function runTest() {
+  const button = document.getElementById("btn-test");
+  const phraseBox = document.getElementById("test-phrase");
+  const results = document.getElementById("test-results");
+  button.disabled = true;
+  results.innerHTML = "";
+  phraseBox.textContent = pickPhrase();
+  const audio = await recordAudio(TEST_SECONDS, document.getElementById("test-timer"));
+  const voiceprint = await computeVoiceprint(audio);
+  const scores = players.map((p) => cosineSimilarity(voiceprint, p.voiceprint));
+  const percentages = toPercentages(scores);
+  const order = players.map((_, i) => i).sort((a, b) => percentages[b] - percentages[a]);
+  for (const i of order) {
+    const row = document.createElement("div");
+    row.className = "result";
+    row.innerHTML =
+      '<img class="avatar" style="width:40px;height:40px" src="' + players[i].photo + '">' +
+      '<div class="name"></div>' +
+      '<div class="bar"><div style="width:' + percentages[i].toFixed(1) + '%"></div></div>' +
+      '<div class="pct">' + percentages[i].toFixed(0) + ' %</div>';
+    row.querySelector(".name").textContent = players[i].name;
+    results.appendChild(row);
+  }
+  button.disabled = false;
+}
+
+function drawPair() {
+  const first = Math.floor(Math.random() * players.length);
+  let second = Math.floor(Math.random() * (players.length - 1));
+  if (second >= first) second += 1;
+  drawnPair = { imitator: first, target: second };
+  document.getElementById("imitate-info").textContent =
+    players[first].name + " must imitate the voice of " + players[second].name;
+  document.getElementById("imitate-phrase").textContent = pickPhrase();
+  document.getElementById("imitate-score").textContent = "";
+  document.getElementById("btn-imitate-go").disabled = !model;
+}
+
+async function runImitation() {
+  const button = document.getElementById("btn-imitate-go");
+  button.disabled = true;
+  const audio = await recordAudio(TEST_SECONDS, document.getElementById("imitate-timer"));
+  const voiceprint = await computeVoiceprint(audio);
+  const target = players[drawnPair.target];
+  const similarity = cosineSimilarity(voiceprint, target.voiceprint);
+  const score = Math.max(0, Math.min(100, ((similarity - 0.5) / 0.5) * 100));
+  document.getElementById("imitate-score").textContent = score.toFixed(0) + " %";
+  button.disabled = false;
+}
+
+document.querySelectorAll("nav button").forEach((button) => {
+  button.onclick = () => {
+    document.querySelectorAll("nav button").forEach((b) => b.classList.remove("active"));
+    document.querySelectorAll("section").forEach((s) => s.classList.remove("active"));
+    button.classList.add("active");
+    document.getElementById(button.dataset.tab).classList.add("active");
+  };
+});
+
+document.getElementById("new-name").oninput = updateButtons;
+document.getElementById("btn-camera").onclick = startCamera;
+document.getElementById("btn-enroll").onclick = enrollPlayer;
+document.getElementById("btn-test").onclick = runTest;
+document.getElementById("btn-imitate-draw").onclick = drawPair;
+document.getElementById("btn-imitate-go").onclick = runImitation;
+
+loadModel();
+</script>
+
